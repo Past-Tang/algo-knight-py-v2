@@ -1,4 +1,36 @@
-import os
+import gc
+
+gc.disable()
+try:
+    from posix import (
+        environ as _env,
+        listdir as _listdir,
+        open as _open,
+        read as _read,
+        write as _write,
+        close as _close,
+        _exit,
+        O_RDONLY as _ORD,
+        O_WRONLY as _OWR,
+        O_CREAT as _OCR,
+        O_TRUNC as _OTR,
+    )
+    _O_BIN = 0
+except ImportError:
+    from nt import (
+        environ as _env,
+        listdir as _listdir,
+        open as _open,
+        read as _read,
+        write as _write,
+        close as _close,
+        _exit,
+        O_RDONLY as _ORD,
+        O_WRONLY as _OWR,
+        O_CREAT as _OCR,
+        O_TRUNC as _OTR,
+        O_BINARY as _O_BIN,
+    )
 
 # Prebuilt 256-byte ASCII -> binary-digit translation table (zero startup loop):
 # '.' (46), 'S' (83), 'G' (71) -> b'1' (49); '\n' (10) -> '\n' (10); others ('#') -> b'0' (48).
@@ -11,7 +43,6 @@ _TR_BIN = (
     b'0001000000000000'
     + b'0' * 160
 )
-_O_BIN = getattr(os, 'O_BINARY', 0)
 
 # 8 knight moves for witness probing
 _MOVES = (
@@ -409,8 +440,10 @@ def solve_bytes(data):
 
         si = data_find(83, start, end) - start
         gi = data_find(71, start, end) - start
-        sr, sc = divmod(si, stride)
-        gr, gc = divmod(gi, stride)
+        sr = si // stride
+        sc = si - sr * stride
+        gr = gi // stride
+        gc = gi - gr * stride
 
         if sr == gr and sc == gc:
             out_append('0')
@@ -464,8 +497,8 @@ def solve_bytes(data):
             out_append('-1')
             continue
 
-        # Fast zero-allocation exact lower-bound witness check (only when d_lb >= 3)
-        if d_lb >= 3 and _probe_exact(data, start, H, W, sr, sc, gr, gc, d_lb):
+        # Fast zero-allocation exact lower-bound witness check (skip narrow strips where BFS is < 5 us)
+        if d_lb >= 3 and H >= 5 and W >= 5 and _probe_exact(data, start, H, W, sr, sc, gr, gc, d_lb):
             out_append(str(d_lb))
             continue
 
@@ -485,28 +518,32 @@ def solve_bytes(data):
 
 
 def main():
-    in_dir = os.environ.get('MAKEFUN_INPUT_DIR', '/input')
-    out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR', '/output')
-    fname = os.listdir(in_dir)[0]
+    eg = _env.get
+    in_dir = eg('MAKEFUN_INPUT_DIR') or eg(b'MAKEFUN_INPUT_DIR') or '/input'
+    out_dir = eg('MAKEFUN_OUTPUT_DIR') or eg(b'MAKEFUN_OUTPUT_DIR') or '/output'
+    if isinstance(in_dir, bytes):
+        in_dir = in_dir.decode()
+    if isinstance(out_dir, bytes):
+        out_dir = out_dir.decode()
+    fname = _listdir(in_dir)[0]
     in_path = in_dir + '/' + fname
     out_path = out_dir + '/' + fname[:-3] + '.out'
 
-    fd = os.open(in_path, os.O_RDONLY | _O_BIN)
-    size = os.fstat(fd).st_size
-    data = os.read(fd, size)
-    while len(data) < size:
-        chunk = os.read(fd, size - len(data))
-        if not chunk:
-            break
-        data += chunk
-    os.close(fd)
+    fd = _open(in_path, _ORD | _O_BIN)
+    data = _read(fd, 524288)
+    if len(data) == 524288:
+        more = _read(fd, 524288)
+        while more:
+            data += more
+            more = _read(fd, 524288)
+    _close(fd)
 
     result = solve_bytes(data)
 
-    fd_out = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _O_BIN, 0o644)
-    os.write(fd_out, result)
-    os.close(fd_out)
-    os._exit(0)
+    fd_out = _open(out_path, _OWR | _OCR | _OTR | _O_BIN, 0o644)
+    _write(fd_out, result)
+    _close(fd_out)
+    _exit(0)
 
 
 if __name__ == '__main__':
