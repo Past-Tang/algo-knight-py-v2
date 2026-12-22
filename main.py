@@ -36,57 +36,62 @@ def _lb(dr, dc):
     return k + ((k ^ dr ^ dc) & 1)
 
 
-def _greedy(data, st, H, W, sr, sc, gr, gc, d, pmin):
+def _greedy(data, st, H, W, sr, sc, gr, gc, d):
     sd = W + 1
     r, c, rem = sr, sc, d
-    while rem > 1:
-        nr = rem - 1
+    while rem > 4:
         dr, dc = gr - r, gc - c
         ad = -dr if dr < 0 else dr
         ac = -dc if dc < 0 else dc
-        sr1 = 1 if dr >= 0 else -1
-        sc1 = 1 if dc >= 0 else -1
-        sr2, sc2 = sr1 << 1, sc1 << 1
-        if (ad >= ac) ^ pmin:
-            r0, c0, r1, c1, r2, c2, r3, c3 = r + sr2, c + sc1, r + sr2, c - sc1, r + sr1, c + sc2, r - sr1, c + sc2
-        else:
-            r0, c0, r1, c1, r2, c2, r3, c3 = r + sr1, c + sc2, r - sr1, c + sc2, r + sr2, c + sc1, r + sr2, c - sc1
-        if 0 <= r0 < H and 0 <= c0 < W and data[st + r0 * sd + c0] != 35:
-            ar = gr - r0
-            if ar < 0: ar = -ar
-            ac2 = gc - c0
-            if ac2 < 0: ac2 = -ac2
-            if ar < ac2: ar, ac2 = ac2, ar
-            if nr >= 5 or not ((ar == 1 and ac2 == 0) or (ar == 2 and ac2 == 2)):
-                k = (ar + 1) >> 1
-                if ar < (ac2 << 1):
-                    k2 = (ar + ac2 + 2) // 3
-                    if k2 > k: k = k2
-                if (k ^ ar ^ ac2) & 1: k += 1
-            else:
-                k = 3 if ar == 1 else 4
-            if k == nr:
-                r, c, rem = r0, c0, nr
+        if ad >= ac:
+            if ad < 5:
+                break
+            sr2 = 2 if dr >= 0 else -2
+            sc1 = 1 if dc >= 0 else -1
+            rr = r + sr2
+            if 0 <= rr < H:
+                cc = c + sc1
+                if 0 <= cc < W and data[st + rr * sd + cc] != 35:
+                    r, c, rem = rr, cc, rem - 1
+                    continue
+                if ad >= (ac << 1) + 2:
+                    cc2 = c - sc1
+                    if 0 <= cc2 < W and data[st + rr * sd + cc2] != 35:
+                        r, c, rem = rr, cc2, rem - 1
+                        continue
+            rr, cc = r + (1 if dr >= 0 else -1), c + (2 if dc >= 0 else -2)
+            if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35 and _lb(gr - rr, gc - cc) == rem - 1:
+                r, c, rem = rr, cc, rem - 1
                 continue
+            return False
+        if ac < 5:
+            break
+        sc2 = 2 if dc >= 0 else -2
+        sr1 = 1 if dr >= 0 else -1
+        cc = c + sc2
+        if 0 <= cc < W:
+            rr = r + sr1
+            if 0 <= rr < H and data[st + rr * sd + cc] != 35:
+                r, c, rem = rr, cc, rem - 1
+                continue
+            if ac >= (ad << 1) + 2:
+                rr2 = r - sr1
+                if 0 <= rr2 < H and data[st + rr2 * sd + cc] != 35:
+                    r, c, rem = rr2, cc, rem - 1
+                    continue
+        rr, cc = r + (2 if dr >= 0 else -2), c + (1 if dc >= 0 else -1)
+        if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35 and _lb(gr - rr, gc - cc) == rem - 1:
+            r, c, rem = rr, cc, rem - 1
+            continue
+        return False
+    while rem > 1:
+        nr = rem - 1
         moved = False
-        for rr, cc in ((r1, c1), (r2, c2), (r3, c3)):
-            if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35:
-                ar = gr - rr
-                if ar < 0: ar = -ar
-                ac2 = gc - cc
-                if ac2 < 0: ac2 = -ac2
-                if ar < ac2: ar, ac2 = ac2, ar
-                if nr >= 5 or not ((ar == 1 and ac2 == 0) or (ar == 2 and ac2 == 2)):
-                    k = (ar + 1) >> 1
-                    if ar < (ac2 << 1):
-                        k2 = (ar + ac2 + 2) // 3
-                        if k2 > k: k = k2
-                    if (k ^ ar ^ ac2) & 1: k += 1
-                else:
-                    k = 3 if ar == 1 else 4
-                if k == nr:
-                    r, c, rem, moved = rr, cc, nr, True
-                    break
+        for mr, mc in _MV:
+            rr, cc = r + mr, c + mc
+            if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35 and _lb(gr - rr, gc - cc) == nr:
+                r, c, rem, moved = rr, cc, nr, True
+                break
         if not moved:
             return False
     dr = gr - r
@@ -94,79 +99,6 @@ def _greedy(data, st, H, W, sr, sc, gr, gc, d, pmin):
     dc = gc - c
     if dc < 0: dc = -dc
     return (dr == 2 and dc == 1) or (dr == 1 and dc == 2)
-
-
-def _sparse_bfs(data, st, end, H, W, sr, sc, gr, gc):
-    sw = W + 4
-    pad = b'\x00' * (2 * sw + 2)
-    grid = bytearray(pad + data[st:end - 1].replace(b'\n', b'\x00\x00\x00\x00') + pad)
-    si = (sr + 2) * sw + sc + 2
-    gi = (gr + 2) * sw + gc + 2
-    sw2 = sw << 1
-    ms = (-sw2 - 1, -sw2 + 1, -sw - 2, -sw + 2, sw - 2, sw + 2, sw2 - 1, sw2 + 1)
-    grid[si] = 1
-    grid[gi] = 2
-    fs, fg, dist = [si], [gi], 0
-
-    while fs and fg:
-        if len(fs) <= len(fg):
-            me, opp = 1, 2
-            cur = fs
-            is_s = True
-        else:
-            me, opp = 2, 1
-            cur = fg
-            is_s = False
-        if len(cur) == 1:
-            u = cur[0]
-            while True:
-                dist += 1
-                nxt = 0
-                cnt = 0
-                for d in ms:
-                    v = u + d
-                    val = grid[v]
-                    if val > 35:
-                        grid[v] = me
-                        if cnt == 0:
-                            nxt = v
-                            cnt = 1
-                        else:
-                            if cnt == 1:
-                                nf = [nxt, v]
-                            else:
-                                nf.append(v)
-                            cnt += 1
-                    elif val == opp:
-                        return dist
-                if cnt == 1:
-                    u = nxt
-                    continue
-                if cnt == 0:
-                    return -1
-                if is_s:
-                    fs = nf
-                else:
-                    fg = nf
-                break
-            continue
-        dist += 1
-        nf = []
-        app = nf.append
-        for u in cur:
-            for d in ms:
-                v = u + d
-                val = grid[v]
-                if val > 35:
-                    grid[v] = me
-                    app(v)
-                elif val == opp:
-                    return dist
-        if is_s:
-            fs = nf
-        else:
-            fg = nf
-    return -1
 
 
 def _bitboard_bfs(bb, H, W, sr, sc, gr, gc):
@@ -217,6 +149,7 @@ def solve_bytes(data):
     out = []
     app = out.append
     mv = _MV
+    sp_fn = None
 
     for _ in range(T):
         sp = df(32, pos)
@@ -305,15 +238,20 @@ def solve_bytes(data):
             continue
 
         if dl >= 3 and H >= 5 and W >= 5 and (
-            _greedy(data, st, H, W, sr, sc, gr, gc, dl, False)
-            or _greedy(data, st, H, W, gr, gc, sr, sc, dl, True)
+            _greedy(data, st, H, W, sr, sc, gr, gc, dl)
+            or _greedy(data, st, H, W, gr, gc, sr, sc, dl)
         ):
             app(str(dl))
             continue
 
         cells = H * W
         if cells >= 2500 and data.count(35, st, end) * 100 >= cells * 78:
-            app(str(_sparse_bfs(data, st, end, H, W, sr, sc, gr, gc)))
+            if sp_fn is None:
+                _sfd = _o((__file__[:-7] or './') + 'sp.py', _R | _B)
+                _ns = {}
+                exec(_r(_sfd, 8192), _ns)
+                sp_fn = _ns['sparse_bfs']
+            app(str(sp_fn(data, st, end, H, W, sr, sc, gr, gc)))
         else:
             app(str(_bitboard_bfs(data[st:end], H, W, sr, sc, gr, gc)))
 
