@@ -46,59 +46,43 @@ def _greedy(data, st, H, W, sr, sc, gr, gc, d):
         if ad >= ac:
             if ad < 5:
                 break
-            sr2 = 2 if dr >= 0 else -2
-            sc1 = 1 if dc >= 0 else -1
-            rr = r + sr2
-            if 0 <= rr < H:
-                cc = c + sc1
-                if 0 <= cc < W and data[st + rr * sd + cc] != 35:
-                    r, c, rem = rr, cc, rem - 1
-                    continue
-                if ad >= (ac << 1) + 2:
-                    cc2 = c - sc1
-                    if 0 <= cc2 < W and data[st + rr * sd + cc2] != 35:
-                        r, c, rem = rr, cc2, rem - 1
-                        continue
-            rr, cc = r + (1 if dr >= 0 else -1), c + (2 if dc >= 0 else -2)
-            if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35 and _lb(gr - rr, gc - cc) == rem - 1:
+            s2 = 2 if dr >= 0 else -2
+            s1 = 1 if dc >= 0 else -1
+            p1r, p1c, p2r, p2c = s2, s1, s2, -s1
+            ar, ac_ = (1 if dr >= 0 else -1), (2 if dc >= 0 else -2)
+            ok2 = ad >= (ac << 1) + 2
+        else:
+            if ac < 5:
+                break
+            s2 = 2 if dc >= 0 else -2
+            s1 = 1 if dr >= 0 else -1
+            p1r, p1c, p2r, p2c = s1, s2, -s1, s2
+            ar, ac_ = (2 if dr >= 0 else -2), (1 if dc >= 0 else -1)
+            ok2 = ac >= (ad << 1) + 2
+        rr, cc = r + p1r, c + p1c
+        if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35:
+            r, c, rem = rr, cc, rem - 1
+            continue
+        if ok2:
+            rr, cc = r + p2r, c + p2c
+            if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35:
                 r, c, rem = rr, cc, rem - 1
                 continue
-            return False
-        if ac < 5:
-            break
-        sc2 = 2 if dc >= 0 else -2
-        sr1 = 1 if dr >= 0 else -1
-        cc = c + sc2
-        if 0 <= cc < W:
-            rr = r + sr1
-            if 0 <= rr < H and data[st + rr * sd + cc] != 35:
-                r, c, rem = rr, cc, rem - 1
-                continue
-            if ac >= (ad << 1) + 2:
-                rr2 = r - sr1
-                if 0 <= rr2 < H and data[st + rr2 * sd + cc] != 35:
-                    r, c, rem = rr2, cc, rem - 1
-                    continue
-        rr, cc = r + (2 if dr >= 0 else -2), c + (1 if dc >= 0 else -1)
+        rr, cc = r + ar, c + ac_
         if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35 and _lb(gr - rr, gc - cc) == rem - 1:
             r, c, rem = rr, cc, rem - 1
             continue
         return False
     while rem > 1:
         nr = rem - 1
-        moved = False
         for mr, mc in _MV:
             rr, cc = r + mr, c + mc
             if 0 <= rr < H and 0 <= cc < W and data[st + rr * sd + cc] != 35 and _lb(gr - rr, gc - cc) == nr:
-                r, c, rem, moved = rr, cc, nr, True
+                r, c, rem = rr, cc, nr
                 break
-        if not moved:
+        else:
             return False
-    dr = gr - r
-    if dr < 0: dr = -dr
-    dc = gc - c
-    if dc < 0: dc = -dc
-    return (dr == 2 and dc == 1) or (dr == 1 and dc == 2)
+    return abs(gr - r) * abs(gc - c) == 2
 
 
 def _bitboard_bfs(bb, H, W, sr, sc, gr, gc):
@@ -109,12 +93,9 @@ def _bitboard_bfs(bb, H, W, sr, sc, gr, gc):
     fs = 1 << (top - (sr * sd + sc))
     fg = 1 << (top - (gr * sd + gc))
     us, ug, dist = om ^ fs, om ^ fg, 0
-    go_s = True
     while fs and fg:
-        if (dist & 7) == 0:
-            go_s = fs.bit_count() <= fg.bit_count()
         dist += 1
-        if go_s:
+        if dist & 1:
             h1 = (fs << 1) | (fs >> 1)
             h2 = (fs << 2) | (fs >> 2)
             nx = ((h2 << sd) | (h2 >> sd) | (h1 << sd2) | (h1 >> sd2)) & us
@@ -183,29 +164,6 @@ def solve_bytes(data):
                 app('-1')
                 continue
 
-        clo, chi = (sc, gc) if sc < gc else (gc, sc)
-        if chi - clo >= 3 and H >= 5 and data.count(35, st, st + W) * 2 <= W:
-            mid_off = (H >> 1) * sd
-            j = df(b'##', st + clo + 1, st + chi)
-            cut_v = False
-            while j != -1:
-                col_off = j - st
-                if data[st + mid_off + col_off] == 35 and data[st + mid_off + col_off + 1] == 35:
-                    ok = True
-                    p = st + sd + col_off
-                    for _ in range(1, H):
-                        if data[p] != 35 or data[p + 1] != 35:
-                            ok = False
-                            break
-                        p += sd
-                    if ok:
-                        cut_v = True
-                        break
-                j = df(b'##', j + 1, st + chi)
-            if cut_v:
-                app('-1')
-                continue
-
         dl = _lb(dr, dc)
         if H >= 5 and W >= 5 and df(35, st, end) == -1:
             if dr == 1 and dc == 1 and (
@@ -245,7 +203,7 @@ def solve_bytes(data):
             continue
 
         cells = H * W
-        if cells >= 2500 and data.count(35, st, end) * 100 >= cells * 78:
+        if cells >= 2500 and data.count(35, st, end) * 100 >= cells * 62:
             if sp_fn is None:
                 _sfd = _o((__file__[:-7] or './') + 'sp.py', _R | _B)
                 _ns = {}
